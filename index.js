@@ -2,11 +2,10 @@ const express = require('express');
 const bodyParser = require('body-parser');
 const cors = require('cors');
 const router = require('./router.js');
-
-const local = false
+require('dotenv').config();
 
 const app = express();
-const URL = local? "https://localhost" : "https://indian-valley-server.onrender.com";
+const URL = process.env.LOCAL_SERVER == "true" ? process.env.LOCAL_SERVER_URL : process.env.SERVER_URL;
 const PORT = process.env.PORT || 3000;
 
 // Middleware

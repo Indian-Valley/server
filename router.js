@@ -46,6 +46,7 @@ router.delete('/customer', customers_controller.deleteCustomer);
 // -- Points Endpoint ------------------------------------------------------------
 router.get('/points/:customer_id', points_controller.getCustomerPointsTransactions);
 router.post('/points', points_controller.newPointsTransaction);
+router.post('/points/validate', points_controller.validatePoints);
 
 // Stripe Endpoints
 router.get('/stripe/keys', stripe_controller.getKeys)

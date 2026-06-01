@@ -1,17 +1,13 @@
-const supabase = require('../supabaseClient.js');
+const appDataService = require('../services/app_data_service.js')
 
 async function getAppData(req, res) {
-
-    const { data, error } = await supabase
-        .from('app_data')
-        .select('*')
-
-    if (error) {
-        console.error(error);
-        return res.status(400).json({success: false, error: "Failed to get App Data", fullError: error});
+    try {
+        const data = await appDataService.getAppData()
+        return res.status(200).json({ success: true, data })
+    } catch (err) {
+        console.error(err)
+        return res.status(400).json({ success: false, error: err.message })
     }
-
-    return res.status(200).json({success: true, data: data});
 }
 
 module.exports = {
