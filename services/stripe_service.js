@@ -1,16 +1,11 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
 const { priceOf } = require('./menu_service')
 const supabase = require('../supabaseClient')
-const { getAppData } = require('./app_data_service')
+const { getAppDataField } = require('./app_data_service')
 
 const connectedAccountID = process.env.STRIPE_CONNECTED_ACCOUNT_ID
 
 async function checkout({ stripe_id, items, delivery, points_redeemed = 0 }) {
-    const appdata = await getAppData()
-
-    const find = (key) => {
-        return appdata.filter((item) => item.data === key)[0].value
-    }
 
     const calculateAmount = async (items) => {
         let total = 0
@@ -21,9 +16,9 @@ async function checkout({ stripe_id, items, delivery, points_redeemed = 0 }) {
     }
 
     const subtotal = await calculateAmount(items)
-    const service_fee = find('Service Fee')*100
-    const delivery_min_spend = find('Minimum Delivery')*100
-    const delivery_fee = (delivery && subtotal < delivery_min_spend) ? find('Delivery Fee')*100 : 0
+    const service_fee = await getAppDataField('Service Fee')*100
+    const delivery_min_spend = await getAppDataField('Minimum Delivery')*100
+    const delivery_fee = (delivery && subtotal < delivery_min_spend) ? await getAppDataField('Delivery Fee')*100 : 0
 
     const amount = Math.round(subtotal + delivery_fee + service_fee - points_redeemed)
     const app_fee = Math.round(amount * 0.1)

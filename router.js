@@ -9,6 +9,7 @@ const customers_controller = require('./controllers/customers.js');
 const points_controller = require('./controllers/points.js');
 const stripe_controller = require('./controllers/stripe.js');
 const app_data_controller = require('./controllers/app_data.js');
+const notifications_controller = require('./controllers/notifications')
 
 // event controllers
 const staff_event_controller = require('./controllers/events/staff_event_controller.js');
@@ -27,7 +28,8 @@ router.get("/events/staff", staff_event_controller.receiveStaffConnection);
 router.get("/events/customer/:customerId", customer_event_controller.receiveCustomerConnection)
 
 // -- Addresses Endpoint ------------------------------------------------------------
-router.get('/addresses/:customer_id', addresses_controller.getCustomerAddress);
+router.get('/addresses/customer/:customer_id', addresses_controller.getCustomerAddress);
+router.get('/addresses/:address_id', addresses_controller.getAddress);
 router.post('/addresses', addresses_controller.addCustomerAddress);
 router.patch('/addresses/:address_id', addresses_controller.updateAddress)
 router.delete('/addresses', addresses_controller.removeCustomerAddress)
@@ -53,6 +55,8 @@ router.get('/stripe/keys', stripe_controller.getKeys)
 router.post('/stripe/checkout', stripe_controller.checkout)
 router.post('/customer-signup', stripe_controller.customerSignUp)
 
+// Notifications Endpoint
+router.get('/notifications/:customer_id', notifications_controller.getNotifications)
 // App Data Endpoint
 router.get('/app-data', app_data_controller.getAppData)
 

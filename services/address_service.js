@@ -6,11 +6,30 @@ async function getCustomerAddress(customer_id) {
     }
 
     const { data, error } = await supabase
-        .from('addresses')
-        .select('*')
-        .eq('customer_id', customer_id)
+    .from('addresses')
+    .select('*')
+    .eq('customer_id', customer_id)
 
     if (error) throw new Error('Failed to get customer address')
+
+    return data
+}
+
+async function getAddress(address_id) {
+    if (!address_id) {
+        throw new Error('No address id provided')
+    }
+
+    const { data, error } = await supabase
+    .from('addresses')
+    .select('*')
+    .eq('id', address_id)
+    .single()
+
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to get address')
+    }
 
     return data
 }
@@ -112,5 +131,5 @@ async function removeCustomerAddress({ line1, line2, town, postcode, delivery_no
 }
 
 module.exports = {
-    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress
+    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress
 }

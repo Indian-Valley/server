@@ -10,6 +10,16 @@ async function getCustomerAddress(req, res) {
     }
 }
 
+async function getAddress(req, res) {
+    try {
+        const data = await addressService.getAddress(req.params.address_id)
+        return res.status(200).json({ success: true, data })
+    } catch (err) {
+        console.error(err)
+        return res.status(400).json({ success: false, error: err.message })
+    }
+}
+
 async function addCustomerAddress(req, res) {
     try {
         const data = await addressService.addCustomerAddress(req.body)
@@ -41,5 +51,5 @@ async function removeCustomerAddress(req, res) {
 }
 
 module.exports = {
-    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress
+    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress
 }

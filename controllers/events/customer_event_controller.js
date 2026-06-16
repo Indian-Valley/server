@@ -24,10 +24,11 @@ const sendEventToCustomer = (customerId, event) => {
 
     if (!clientConnections) {
         console.log(`No active connections for customer: ${customerId}`);
-        return
+        return false
     }
 
     clientConnections.forEach(res => res.write(`data: ${JSON.stringify(event)}\n\n`));
+    return true
 }
 
 module.exports = {

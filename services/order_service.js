@@ -1,15 +1,37 @@
 const supabase = require('../supabaseClient.js')
 const { sendEventToStaff } = require('../controllers/events/staff_event_controller')
-const { sendEventToCustomer } = require('../controllers/events/customer_event_controller')
 const { newPointsTransaction } = require('./points_service')
+const { sendNotification } = require('./notification_service')
+const { getAppDataField } = require('./app_data_service')
 
 async function getAllOrders() {
-    const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('orders')
+                                          .select('*')
+                                          .order('created_at', { ascending: false })
 
-    if (error) throw new Error('Failed to fetch orders')
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to fetch orders')
+    }
+
+    return data
+}
+
+async function getTodayOrders() {
+    const today = new Date()
+    today.setHours(0)
+    today.setMinutes(0)
+    today.setSeconds(0)
+
+    const { data, error } = await supabase.from('orders')
+                                          .select('*')
+                                          .gte('created_at', today)
+                                          .order('created_at', { ascending: false })
+
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to fetch orders')
+    }
 
     return data
 }
@@ -20,7 +42,10 @@ async function getOrderById(id) {
     .select('*')
     .eq('id', id)
 
-    if (error) throw new Error('Failed to fetch orders')
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to fetch orders')
+    }
 
     if (data.length === 0) {
         throw new Error(`No order found with id ${id}`)
@@ -30,10 +55,9 @@ async function getOrderById(id) {
 }
 
 async function getOrdersFromDate(date) {
-    const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .gte('created_at', date)
+    const { data, error } = await supabase.from('orders')
+                                          .select('*')
+                                          .gte('created_at', date)
 
     if (error) throw new Error('Failed to fetch orders')
 
@@ -52,25 +76,30 @@ async function updateOrderStatus(id, { customerId, status }) {
         throw new Error('Missing required field: customerId')
     }
 
-    const { data, error } = await supabase
-    .from('orders')
-    .update({ status })
-    .eq('id', id)
+    const { data, error } = await supabase.from('orders')
+                                          .update({ status })
+                                          .eq('id', id)
 
     if (error) throw new Error('Failed to update order status')
 
-    sendEventToCustomer(customerId, { type: 'ORDER_STATUS_UPDATE', data: { status } })
+    sendNotification(customerId, {
+        type: 'ORDER_STATUS_UPDATE',
+        title: 'Order Status Updated!',
+        message: status
+    })
 
     return data
 }
 
 async function deleteOrder(id) {
-    const { data, error } = await supabase
-    .from('orders')
-    .delete()
-    .eq('id', id)
+    const { data, error } = await supabase.from('orders')
+                                          .delete()
+                                          .eq('id', id)
 
-    if (error) throw new Error('Failed to delete order')
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to delete order')
+    }
 
     console.log(`Order ${id} deleted successfully`)
     return data
@@ -89,7 +118,10 @@ async function addOrder(orderData) {
         delivery_address,
         points_redeemed,
         points_earned,
-        notes
+        notes,
+        service_fee=await getAppDataField('Service Fee'),
+        delivery_fee=0,
+        discounts=0
     } = orderData
 
     if (!customer_name) throw new Error('Missing required fields: customer_name')
@@ -104,23 +136,31 @@ async function addOrder(orderData) {
         throw new Error('Missing required fields: delivery_address')
     }
 
-    const { data, error } = await supabase
-    .from('orders')
-    .insert({
-        customer_name,
-        customer_id,
-        items,
-        total_price,
-        is_delivery,
-        status: 'PENDING',
-        payment_method,
-        target_time,
-        is_asap,
-        delivery_address,
-        notes
-    })
-    .select()
-    .single()
+    const other = {
+        'Points Earned': points_earned,
+        'Points Redeemed': points_redeemed,
+        'Service Fee': service_fee,
+        'Delivery Fee': delivery_fee,
+        'Discounts': discounts,
+    }
+
+    const { data, error } = await supabase.from('orders')
+                                          .insert({
+                                              customer_name,
+                                              customer_id,
+                                              items,
+                                              total_price,
+                                              is_delivery,
+                                              status: 'PENDING',
+                                              payment_method,
+                                              target_time,
+                                              is_asap,
+                                              delivery_address,
+                                              notes,
+                                              other
+                                          })
+                                          .select()
+                                          .single()
 
     console.log(data)
 
@@ -143,6 +183,7 @@ async function addOrder(orderData) {
             description: `Points earned on Order #${data.id}`
         })
     }
+
     console.log('Order created successfully')
     sendEventToStaff({ type: 'NEW_ORDER' })
 
@@ -150,5 +191,5 @@ async function addOrder(orderData) {
 }
 
 module.exports = {
-    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder
+    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders
 }
