@@ -25,7 +25,7 @@ async function getTodayOrders() {
 
     const { data, error } = await supabase.from('orders')
                                           .select('*')
-                                          .gte('created_at', today)
+                                          .gte('created_at', today.toDateString())
                                           .order('created_at', { ascending: false })
 
     if (error) {
