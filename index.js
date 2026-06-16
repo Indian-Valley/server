@@ -5,7 +5,7 @@ const router = require('./router.js');
 require('dotenv').config();
 
 const app = express();
-const URL = process.env.LOCAL_SERVER == "true" ? process.env.LOCAL_SERVER_URL : process.env.SERVER_URL;
+const URL = process.env.LOCAL_SERVER === "true"? process.env.LOCAL_SERVER_URL : process.env.SERVER_URL;
 const PORT = process.env.PORT || 3000;
 
 // Middleware

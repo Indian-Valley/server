@@ -19,6 +19,7 @@ const customer_event_controller = require('./controllers/events/customer_event_c
 // -- Orders Endpoint ---------------------------------------------------------------
 router.post('/orders', orders_controller.addOrder);
 router.get('/orders', orders_controller.getAllOrders);
+router.get('/orders/today', orders_controller.getTodayOrders);
 router.get('/orders/:id', orders_controller.getOrderById);
 router.patch('/orders/:id', orders_controller.updateOrderStatus);
 router.delete('/orders/:id', orders_controller.deleteOrder);

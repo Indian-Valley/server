@@ -10,6 +10,16 @@ async function getAllOrders(req, res) {
     }
 }
 
+async function getTodayOrders(req, res) {
+    try {
+        const data = await orderService.getTodayOrders()
+        return res.status(200).json({ success: true, data })
+    } catch (err) {
+        console.error(err)
+        return res.status(500).json({ success: false, error: err.message })
+    }
+}
+
 async function getOrderById(req, res) {
     try {
         const data = await orderService.getOrderById(req.params.id)
@@ -62,5 +72,5 @@ async function addOrder(req, res) {
 }
 
 module.exports = {
-    getAllOrders, addOrder, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder
+    getAllOrders, addOrder, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, getTodayOrders
 }

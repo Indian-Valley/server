@@ -119,9 +119,10 @@ async function addOrder(orderData) {
         points_redeemed,
         points_earned,
         notes,
-        service_fee=await getAppDataField('Service Fee'),
+        service_fee,
         delivery_fee=0,
-        discounts=0
+        discounts=0,
+        subtotal
     } = orderData
 
     if (!customer_name) throw new Error('Missing required fields: customer_name')
@@ -137,12 +138,14 @@ async function addOrder(orderData) {
     }
 
     const other = {
-        'Points Earned': points_earned,
-        'Points Redeemed': points_redeemed,
-        'Service Fee': service_fee,
-        'Delivery Fee': delivery_fee,
-        'Discounts': discounts,
+        'Subtotal': subtotal,
+        'Points Earned': points_earned
     }
+
+    other['Service Fee'] = (service_fee)? service_fee : await getAppDataField('Service Fee')
+
+    if (is_delivery && delivery_fee) other['Delivery Fee'] = delivery_fee
+    if (discounts) other['Discounts'] = discounts
 
     const { data, error } = await supabase.from('orders')
                                           .insert({
