@@ -5,7 +5,7 @@ async function getCustomerAddress(req, res) {
         const data = await addressService.getCustomerAddress(req.params.customer_id)
         return res.status(200).json({ success: true, data })
     } catch (err) {
-        console.error(err)
+        console.log('Error:', err.message, req.body)
         return res.status(400).json({ success: false, error: err.message })
     }
 }
@@ -15,7 +15,7 @@ async function getAddress(req, res) {
         const data = await addressService.getAddress(req.params.address_id)
         return res.status(200).json({ success: true, data })
     } catch (err) {
-        console.error(err)
+        console.log('Error:', err.message, req.body)
         return res.status(400).json({ success: false, error: err.message })
     }
 }
@@ -25,7 +25,7 @@ async function addCustomerAddress(req, res) {
         const data = await addressService.addCustomerAddress(req.body)
         return res.status(200).json({ success: true, data })
     } catch (err) {
-        console.error(err)
+        console.log('Error:', err.message, req.body)
         return res.status(400).json({ success: false, error: err.message })
     }
 }
@@ -35,7 +35,7 @@ async function updateAddress(req, res) {
         const data = await addressService.updateAddress(req.body)
         return res.status(200).json({ success: true, data })
     } catch (err) {
-        console.error(err)
+        console.log('Error:', err.message, req.body)
         return res.status(400).json({ success: false, error: err.message })
     }
 }
@@ -45,7 +45,7 @@ async function removeCustomerAddress(req, res) {
         await addressService.removeCustomerAddress(req.body)
         return res.status(200).json({ success: true })
     } catch (err) {
-        console.error(err)
+        console.log('Error:', err.message, req.body)
         return res.status(400).json({ success: false, error: err.message })
     }
 }

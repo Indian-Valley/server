@@ -1,5 +1,7 @@
 const supabase = require('../supabaseClient.js')
 
+const validPostCodes = ['br5', 'br6', 'br7', 'br8', 'br1', 'br2', 'se9', 'da14','da5']
+
 async function getCustomerAddress(customer_id) {
     if (!customer_id) {
         throw new Error('No customer id provided')
@@ -34,7 +36,31 @@ async function getAddress(address_id) {
     return data
 }
 
+function postCodeValid(post_code) {
+    const pc = post_code.trim().toLowerCase()
+    for (const validPC of validPostCodes) {
+        if (pc.startsWith(validPC)) {
+            return true
+        }
+    }
+    return false
+}
+
 async function addCustomerAddress({ customer_id, line1, line2, town, postcode, delivery_notes, is_default, label }) {
+    if (!line1) {
+        throw new Error('Missing Required Field: Address Line 1')
+    }
+    if (!town) {
+        throw new Error('Missing Required Field: Address Town')
+    }
+    if (!postcode) {
+        throw new Error('Missing Required Field: Postcode')
+    }
+
+    if (postCodeValid(postcode) === false) {
+        throw new Error("Sorry, it doesn't seem like we deliver here")
+    }
+
     const supabase_res = await supabase
         .from('addresses')
         .insert({
