@@ -146,6 +146,7 @@ async function addOrder(orderData) {
 
     if (is_delivery && delivery_fee) other['Delivery Fee'] = delivery_fee
     if (discounts) other['Discounts'] = discounts
+    if (points_redeemed) other['Points Redeemed'] = points_redeemed
 
     const { data, error } = await supabase.from('orders')
                                           .insert({
