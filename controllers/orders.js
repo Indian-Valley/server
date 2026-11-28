@@ -71,6 +71,15 @@ async function addOrder(req, res) {
     }
 }
 
+async function getOrderCustomerDetails(req, res) {
+    try {
+        const data = await orderService.getOrderCustomerDetails(req.params.id)
+        return res.status(200).json(data)
+    } catch (err) {
+        console.error(err)
+        return res.status(500).json({ error: err.message })
+    }}
+
 module.exports = {
-    getAllOrders, addOrder, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, getTodayOrders
+    getAllOrders, addOrder, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, getTodayOrders, getOrderCustomerDetails
 }

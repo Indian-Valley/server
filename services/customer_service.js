@@ -13,7 +13,25 @@ async function getCustomer(customer_uuid) {
         .eq('user_id', customer_uuid)
         .single()
 
-    if (error) throw new Error('Failed to get customer address')
+    if (error) throw new Error('Failed to get customer')
+
+    return data
+}
+
+async function getCustomerById(customer_id) {
+    if (!customer_id) {
+        throw new Error('No customer id provided')
+    }
+
+    console.log('getting customer', customer_id)
+
+    const { data, error } = await supabase
+    .from('customers')
+    .select('*')
+    .eq('id', customer_id)
+    .single()
+
+    if (error) throw new Error('Failed to get customer')
 
     return data
 }

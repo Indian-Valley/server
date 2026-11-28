@@ -24,6 +24,7 @@ router.get('/orders/:id', orders_controller.getOrderById);
 router.patch('/orders/:id', orders_controller.updateOrderStatus);
 router.delete('/orders/:id', orders_controller.deleteOrder);
 router.get('/orders/from/:date', orders_controller.getOrdersFromDate);
+router.get('/orders/:id/customer', orders_controller.getOrderCustomerDetails);
 
 router.get("/events/staff", staff_event_controller.receiveStaffConnection);
 router.get("/events/customer/:customerId", customer_event_controller.receiveCustomerConnection)

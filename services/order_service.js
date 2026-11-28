@@ -194,6 +194,12 @@ async function addOrder(orderData) {
     return data
 }
 
+async function getOrderCustomerDetails(order_id) {
+    const order = await getOrderById(order_id)
+
+
+}
+
 module.exports = {
-    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders
+    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders, getOrderCustomerDetails
 }
