@@ -2,6 +2,23 @@ const supabase = require('../supabaseClient.js')
 
 const validPostCodes = ['br5', 'br6', 'br7', 'br8', 'br1', 'br2', 'se9', 'da14','da5']
 
+async function addressBelongsTo(address_id, customer_id) {
+    if (address_id == null || customer_id == null) return false
+
+    const { data, error } = await supabase
+        .from('addresses')
+        .select('id')
+        .eq('id', address_id)
+        .eq('customer_id', customer_id)
+        .maybeSingle()
+
+    if (error) {
+        console.log(error)
+        return false
+    }
+    return !!data
+}
+
 async function getCustomerAddress(customer_id) {
     if (!customer_id) {
         throw new Error('No customer id provided')
@@ -92,6 +109,11 @@ async function addCustomerAddress({ customer_id, line1, line2, town, postcode, d
 }
 
 async function updateAddress({ line1, line2, town, postcode, delivery_notes, is_default, label, customer_id, id }) {
+    // Same delivery-area rule as when adding, so an address can't be edited to somewhere we don't deliver.
+    if (postcode !== undefined && postCodeValid(postcode) === false) {
+        throw new Error("Sorry, it doesn't seem like we deliver here")
+    }
+
     const supabase_res = await supabase
         .from('addresses')
         .update({
@@ -157,5 +179,5 @@ async function removeCustomerAddress({ line1, line2, town, postcode, delivery_no
 }
 
 module.exports = {
-    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress
+    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress, addressBelongsTo
 }

@@ -1,6 +1,6 @@
 const supabase = require('../supabaseClient.js')
 const { sendEventToStaff } = require('../controllers/events/staff_event_controller')
-const { newPointsTransaction } = require('./points_service')
+const { newPointsTransaction, validatePoints } = require('./points_service')
 const { sendNotification } = require('./notification_service')
 const { getAppDataField } = require('./app_data_service')
 
@@ -68,21 +68,22 @@ async function getOrdersFromDate(date) {
     return data
 }
 
-async function updateOrderStatus(id, { customerId, status }) {
+async function updateOrderStatus(id, { status }) {
     if (status === undefined || status === '' || status === null) {
         throw new Error('Missing required field: status')
     }
-    if (customerId === undefined || customerId === '' || customerId === null) {
-        throw new Error('Missing required field: customerId')
-    }
 
+    // Notify the order's own customer (from the database), not a customerId sent by the client.
     const { data, error } = await supabase.from('orders')
                                           .update({ status })
                                           .eq('id', id)
+                                          .select('id, customer_id')
+                                          .maybeSingle()
 
     if (error) throw new Error('Failed to update order status')
+    if (!data) throw new Error(`No order found with id ${id}`)
 
-    sendNotification(customerId, {
+    if (data.customer_id) sendNotification(data.customer_id, {
         type: 'ORDER_STATUS_UPDATE',
         title: 'Order Status Updated!',
         message: status
@@ -135,6 +136,20 @@ async function addOrder(orderData) {
         throw new Error('Missing required fields: is_delivery')
     } else if (is_delivery && !delivery_address) {
         throw new Error('Missing required fields: delivery_address')
+    }
+
+    if (points_redeemed && points_redeemed > 0) {
+        await validatePoints({ customer_id, points_redeemed })
+    }
+
+    if (is_delivery) {
+        const { data: address } = await supabase
+            .from('addresses')
+            .select('id')
+            .eq('id', delivery_address)
+            .eq('customer_id', customer_id)
+            .maybeSingle()
+        if (!address) throw new Error('Invalid delivery address')
     }
 
     const other = {
@@ -194,10 +209,23 @@ async function addOrder(orderData) {
     return data
 }
 
+// Contact details staff need to fulfil an order. Deliberately excludes Stripe IDs, points etc.
 async function getOrderCustomerDetails(order_id) {
     const order = await getOrderById(order_id)
+    if (!order.customer_id) return null
 
+    const { data, error } = await supabase
+        .from('customers')
+        .select('first_names, last_name, tel')
+        .eq('id', order.customer_id)
+        .maybeSingle()
 
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to get order customer details')
+    }
+
+    return data
 }
 
 module.exports = {

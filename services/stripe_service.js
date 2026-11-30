@@ -2,10 +2,17 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
 const { priceOf } = require('./menu_service')
 const supabase = require('../supabaseClient')
 const { getAppDataField } = require('./app_data_service')
+const { validatePoints } = require('./points_service')
 
 const connectedAccountID = process.env.STRIPE_CONNECTED_ACCOUNT_ID
 
-async function checkout({ stripe_id, items, delivery, points_redeemed = 0 }) {
+async function checkout({ customer_id, stripe_id, items, delivery, points_redeemed = 0 }) {
+    if (!stripe_id) throw new Error('No payment account found for this customer')
+
+    // Points come off the charge, so check the caller really has them (and the amount is valid).
+    points_redeemed = Number(points_redeemed) || 0
+    if (points_redeemed < 0) throw new Error('Invalid number of points to redeem')
+    if (points_redeemed > 0) await validatePoints({ customer_id, points_redeemed })
 
     const calculateAmount = async (items) => {
         let total = 0
@@ -46,20 +53,24 @@ async function checkout({ stripe_id, items, delivery, points_redeemed = 0 }) {
     }
 }
 
-async function customerSignUp({ user_id, email, firstName, lastName }) {
-    console.log('customer sign up', { user_id, email, firstName, lastName })
+// `customer` is the caller's own customers row (from the auth middleware).
+async function customerSignUp({ customer, email, firstName, lastName }) {
+    // Idempotent: a retried sign-up must not create a second Stripe customer.
+    if (customer.stripe_id) return customer
 
-    const customer = await stripe.customers.create({
+    const name = [firstName ?? customer.first_names, lastName ?? customer.last_name].filter(Boolean).join(' ')
+    const stripeCustomer = await stripe.customers.create({
         email,
-        name: `${firstName} ${lastName}`
+        name,
+        metadata: { customer_id: String(customer.id) }
     })
 
     const { data, error } = await supabase
         .from('customers')
         .update({
-            stripe_id: customer.id
+            stripe_id: stripeCustomer.id
         })
-        .eq('user_id', user_id)
+        .eq('id', customer.id)
         .select('*')
         .single()
 
