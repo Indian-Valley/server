@@ -42,7 +42,8 @@ async function getCustomerPreviousOrders(req, res) {
 
 async function deleteCustomer(req, res) {
     try {
-        await customerService.deleteCustomer(req.body.user_id)
+        // Always the signed-in user's own account; any user_id in the body is ignored.
+        await customerService.deleteCustomer(req.authUser.id)
         return res.status(200).json({ success: true, message: 'Customer deleted successfully' })
     } catch (err) {
         console.error(err)

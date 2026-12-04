@@ -13,7 +13,10 @@ async function getCustomerPointsTransactions(req, res) {
 
 async function validatePoints(req, res) {
     try {
-        const data = await pointsService.validatePoints(req.body)
+        const data = await pointsService.validatePoints({
+            customer_id: req.customer.id,
+            points_redeemed: req.body.points_redeemed
+        })
         return res.status(200).json({ success: true, data })
     } catch (err) {
         console.error(err)

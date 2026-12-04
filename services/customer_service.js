@@ -1,5 +1,23 @@
 const supabase = require('../supabaseClient.js')
 
+// True if the customers row `customer_id` belongs to the auth user `user_id`.
+async function userOwnsCustomer(user_id, customer_id) {
+    if (!user_id || customer_id == null) return false
+
+    const { data, error } = await supabase
+        .from('customers')
+        .select('id')
+        .eq('id', customer_id)
+        .eq('user_id', user_id)
+        .maybeSingle()
+
+    if (error) {
+        console.error('Failed to check customer ownership', error)
+        return false
+    }
+    return !!data
+}
+
 async function getCustomer(customer_uuid) {
     if (!customer_uuid) {
         throw new Error('No customer id provided')
@@ -107,5 +125,6 @@ async function deleteCustomer(user_id) {
 }
 
 module.exports = {
-    getCustomer, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, deleteCustomer
+    getCustomer, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, deleteCustomer,
+    userOwnsCustomer
 }

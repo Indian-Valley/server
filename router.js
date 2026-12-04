@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 
+const { requireUser, requireCustomer, requireStaff, paramMustBeCaller } = require('./middleware/auth.js');
+
 // -- controllers -------------------------------------------------------------------
 const orders_controller = require('./controllers/orders.js');
 const addresses_controller = require('./controllers/addresses.js');
@@ -15,50 +17,56 @@ const notifications_controller = require('./controllers/notifications')
 const staff_event_controller = require('./controllers/events/staff_event_controller.js');
 const customer_event_controller = require('./controllers/events/customer_event_controller.js');
 
+// Access levels (see middleware/auth.js):
+//   public    – menu, app data, Stripe publishable key (needed to browse as a guest)
+//   customer  – the signed-in customer's own data only; IDs come from the auth token
+//   staff     – restaurant staff (app_metadata.role = 'staff')
+
 
 // -- Orders Endpoint ---------------------------------------------------------------
-router.post('/orders', orders_controller.addOrder);
-router.get('/orders', orders_controller.getAllOrders);
-router.get('/orders/today', orders_controller.getTodayOrders);
-router.get('/orders/:id', orders_controller.getOrderById);
-router.patch('/orders/:id', orders_controller.updateOrderStatus);
-router.delete('/orders/:id', orders_controller.deleteOrder);
-router.get('/orders/from/:date', orders_controller.getOrdersFromDate);
-router.get('/orders/:id/customer', orders_controller.getOrderCustomerDetails);
+router.post('/orders', requireCustomer, orders_controller.addOrder);
+router.get('/orders', requireStaff, orders_controller.getAllOrders);
+router.get('/orders/today', requireStaff, orders_controller.getTodayOrders);
+router.get('/orders/:id', requireUser, orders_controller.getOrderById); // staff, or the order's customer
+router.patch('/orders/:id', requireStaff, orders_controller.updateOrderStatus);
+router.delete('/orders/:id', requireStaff, orders_controller.deleteOrder);
+router.get('/orders/from/:date', requireStaff, orders_controller.getOrdersFromDate);
+router.get('/orders/:id/customer', requireStaff, orders_controller.getOrderCustomerDetails);
 
-router.get("/events/staff", staff_event_controller.receiveStaffConnection);
-router.get("/events/customer/:customerId", customer_event_controller.receiveCustomerConnection)
+router.get("/events/staff", requireStaff, staff_event_controller.receiveStaffConnection);
+router.get("/events/customer/:customerId", requireCustomer, paramMustBeCaller('customerId'), customer_event_controller.receiveCustomerConnection)
 
 // -- Addresses Endpoint ------------------------------------------------------------
-router.get('/addresses/customer/:customer_id', addresses_controller.getCustomerAddress);
-router.get('/addresses/:address_id', addresses_controller.getAddress);
-router.post('/addresses', addresses_controller.addCustomerAddress);
-router.patch('/addresses/:address_id', addresses_controller.updateAddress)
-router.delete('/addresses', addresses_controller.removeCustomerAddress)
+router.get('/addresses/customer/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), addresses_controller.getCustomerAddress);
+router.get('/addresses/:address_id', requireUser, addresses_controller.getAddress); // staff, or the address's customer
+router.post('/addresses', requireCustomer, addresses_controller.addCustomerAddress);
+router.patch('/addresses/:address_id', requireCustomer, addresses_controller.updateAddress)
+router.delete('/addresses', requireCustomer, addresses_controller.removeCustomerAddress)
 
 // -- Menu Endpoint ------------------------------------------------------------
 router.get('/menu/items', menu_controller.getMenuItems);
 router.get('/menu/categories', menu_controller.getMenuCategories);
 
 // -- Customer Endpoint ------------------------------------------------------------
-router.get('/customers/:customer_uuid', customers_controller.getCustomer);
-router.patch('/customers/:customer_id', customers_controller.updateCustomerDetails);
-router.get('/customers/previous-orders/:customer_id', customers_controller.getCustomerPreviousOrders);
-router.get('/customers/current-orders/:customer_id', customers_controller.getCustomerCurrentOrders);
-router.delete('/customer', customers_controller.deleteCustomer);
+router.get('/customers/:customer_uuid', requireCustomer, paramMustBeCaller('customer_uuid', 'user_id'), customers_controller.getCustomer);
+router.patch('/customers/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), customers_controller.updateCustomerDetails);
+router.get('/customers/previous-orders/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), customers_controller.getCustomerPreviousOrders);
+router.get('/customers/current-orders/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), customers_controller.getCustomerCurrentOrders);
+router.delete('/customer', requireUser, customers_controller.deleteCustomer);
 
 // -- Points Endpoint ------------------------------------------------------------
-router.get('/points/:customer_id', points_controller.getCustomerPointsTransactions);
-router.post('/points', points_controller.newPointsTransaction);
-router.post('/points/validate', points_controller.validatePoints);
+// Points are only ever added/spent by the server itself (see order_service), so there is
+// deliberately no public endpoint for creating points transactions.
+router.get('/points/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), points_controller.getCustomerPointsTransactions);
+router.post('/points/validate', requireCustomer, points_controller.validatePoints);
 
 // Stripe Endpoints
 router.get('/stripe/keys', stripe_controller.getKeys)
-router.post('/stripe/checkout', stripe_controller.checkout)
-router.post('/customer-signup', stripe_controller.customerSignUp)
+router.post('/stripe/checkout', requireCustomer, stripe_controller.checkout)
+router.post('/customer-signup', requireCustomer, stripe_controller.customerSignUp)
 
 // Notifications Endpoint
-router.get('/notifications/:customer_id', notifications_controller.getNotifications)
+router.get('/notifications/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), notifications_controller.getNotifications)
 // App Data Endpoint
 router.get('/app-data', app_data_controller.getAppData)
 

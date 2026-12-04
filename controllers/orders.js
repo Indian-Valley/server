@@ -1,4 +1,6 @@
 const orderService = require('../services/order_service.js')
+const { isStaff, forbidden } = require('../middleware/auth.js')
+const { userOwnsCustomer } = require('../services/customer_service.js')
 
 async function getAllOrders(req, res) {
     try {
@@ -23,6 +25,9 @@ async function getTodayOrders(req, res) {
 async function getOrderById(req, res) {
     try {
         const data = await orderService.getOrderById(req.params.id)
+        if (!isStaff(req.authUser) && !(await userOwnsCustomer(req.authUser.id, data.customer_id))) {
+            return forbidden(res)
+        }
         return res.status(200).json(data)
     } catch (err) {
         console.error(err)
@@ -62,7 +67,7 @@ async function deleteOrder(req, res) {
 
 async function addOrder(req, res) {
     try {
-        const data = await orderService.addOrder(req.body)
+        const data = await orderService.addOrder({ ...req.body, customer_id: req.customer.id })
         return res.status(200).json({ success: true, message: 'Order created successfully', order: data })
     } catch (err) {
         console.error(err)
