@@ -2,7 +2,68 @@ const supabase = require('../supabaseClient.js')
 const { sendEventToStaff } = require('../controllers/events/staff_event_controller')
 const { newPointsTransaction, validatePoints } = require('./points_service')
 const { sendNotification } = require('./notification_service')
-const { getAppDataField } = require('./app_data_service')
+const { getAppDataField, assertAcceptingOrders } = require('./app_data_service')
+
+const STATUS_PUSH_MESSAGES = {
+    'DELIVERING': 'Your order is on its way!',
+    'READY TO COLLECT': 'Your order is ready to collect!',
+    'COMPLETED': 'Your order is complete. Enjoy!'
+}
+
+const PAGE_SIZE = 1000 // Supabase's limit per query
+const MAX_BULK_CLOSE = 500
+
+function parseTime(value, name) {
+    const time = new Date(value)
+    if (!value || Number.isNaN(time.getTime())) throw new Error(`Invalid or missing date: ${name}`)
+    return time.toISOString()
+}
+
+async function fetchAllPages(buildQuery) {
+    const rows = []
+    for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await buildQuery().order('id', { ascending: false }).range(from, from + PAGE_SIZE - 1)
+        if (error) {
+            console.log(error)
+            throw new Error('Failed to fetch orders')
+        }
+        rows.push(...data)
+        if (data.length < PAGE_SIZE) return rows
+    }
+}
+
+// Orders placed from `from` up to but not including `to`. The caller works out the times, so that
+// "a day" means a day where the restaurant is rather than on the server.
+async function getOrdersBetween(from, to) {
+    const start = parseTime(from, 'from')
+    const end = parseTime(to, 'to')
+    return fetchAllPages(() => supabase.from('orders').select('*').gte('created_at', start).lt('created_at', end))
+}
+
+async function getOpenOrdersBefore(before) {
+    const end = parseTime(before, 'before')
+    return fetchAllPages(() => supabase.from('orders').select('*').lt('created_at', end).neq('status', 'COMPLETED'))
+}
+
+// Tidies up old orders nobody marked as done. Deliberately doesn't notify the customers.
+async function bulkCloseOrders(ids) {
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every(Number.isInteger)) {
+        throw new Error('ids must be a list of order numbers')
+    }
+    if (ids.length > MAX_BULK_CLOSE) throw new Error(`Close at most ${MAX_BULK_CLOSE} orders at a time`)
+
+    const { data, error } = await supabase.from('orders')
+                                          .update({ status: 'COMPLETED' })
+                                          .in('id', ids)
+                                          .neq('status', 'COMPLETED')
+                                          .select('id')
+
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to close orders')
+    }
+    return data.map(order => order.id)
+}
 
 async function getAllOrders() {
     const { data, error } = await supabase.from('orders')
@@ -83,11 +144,13 @@ async function updateOrderStatus(id, { status }) {
     if (error) throw new Error('Failed to update order status')
     if (!data) throw new Error(`No order found with id ${id}`)
 
+    // In the background: the status is saved, so a notification problem mustn't fail the request.
     if (data.customer_id) sendNotification(data.customer_id, {
         type: 'ORDER_STATUS_UPDATE',
         title: 'Order Status Updated!',
-        message: status
-    })
+        message: status,
+        pushMessage: STATUS_PUSH_MESSAGES[status]
+    }).catch(err => console.error(`Failed to notify customer about order ${id}`, err))
 
     return data
 }
@@ -137,6 +200,10 @@ async function addOrder(orderData) {
     } else if (is_delivery && !delivery_address) {
         throw new Error('Missing required fields: delivery_address')
     }
+
+    // Card orders are stopped at /stripe/checkout instead: by this point the customer has already
+    // paid, so an order placed just as staff pause must still go through.
+    if (payment_method !== 'CARD') await assertAcceptingOrders()
 
     if (points_redeemed && points_redeemed > 0) {
         await validatePoints({ customer_id, points_redeemed })
@@ -229,5 +296,6 @@ async function getOrderCustomerDetails(order_id) {
 }
 
 module.exports = {
-    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders, getOrderCustomerDetails
+    getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders, getOrderCustomerDetails,
+    getOrdersBetween, getOpenOrdersBefore, bulkCloseOrders
 }

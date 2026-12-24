@@ -1,13 +1,14 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
 const { priceOf } = require('./menu_service')
 const supabase = require('../supabaseClient')
-const { getAppDataField } = require('./app_data_service')
+const { getAppDataField, assertAcceptingOrders } = require('./app_data_service')
 const { validatePoints } = require('./points_service')
 
 const connectedAccountID = process.env.STRIPE_CONNECTED_ACCOUNT_ID
 
 async function checkout({ customer_id, stripe_id, items, delivery, points_redeemed = 0 }) {
     if (!stripe_id) throw new Error('No payment account found for this customer')
+    await assertAcceptingOrders()
 
     // Points come off the charge, so check the caller really has them (and the amount is valid).
     points_redeemed = Number(points_redeemed) || 0

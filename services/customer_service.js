@@ -108,11 +108,19 @@ async function deleteCustomer(user_id) {
         .from('customers')
         .update({ user_id: null })
         .eq('user_id', user_id)
+        .select('id')
 
     if (resCustomerTable?.error) {
         console.error('error clearing user_id from customer table', resCustomerTable?.error)
         throw new Error('Failed to delete customer')
     }
+
+    // Stop push notifications to their devices.
+    const { error: tokensError } = await supabase
+        .from('push_tokens')
+        .delete()
+        .in('customer_id', resCustomerTable.data.map(customer => customer.id))
+    if (tokensError) console.error('error removing push tokens', tokensError)
 
     const { data, error } = await supabase.auth.admin.deleteUser(user_id)
 

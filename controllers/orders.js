@@ -85,6 +85,37 @@ async function getOrderCustomerDetails(req, res) {
         return res.status(500).json({ error: err.message })
     }}
 
+async function getOrdersBetween(req, res) {
+    try {
+        const data = await orderService.getOrdersBetween(req.query.from, req.query.to)
+        return res.status(200).json({ success: true, data })
+    } catch (err) {
+        console.error(err)
+        return res.status(400).json({ success: false, error: err.message })
+    }
+}
+
+async function getOpenOrders(req, res) {
+    try {
+        const data = await orderService.getOpenOrdersBefore(req.query.before)
+        return res.status(200).json({ success: true, data })
+    } catch (err) {
+        console.error(err)
+        return res.status(400).json({ success: false, error: err.message })
+    }
+}
+
+async function bulkCloseOrders(req, res) {
+    try {
+        const closed = await orderService.bulkCloseOrders(req.body.ids)
+        return res.status(200).json({ success: true, data: { closed } })
+    } catch (err) {
+        console.error(err)
+        return res.status(400).json({ success: false, error: err.message })
+    }
+}
+
 module.exports = {
+    getOrdersBetween, getOpenOrders, bulkCloseOrders,
     getAllOrders, addOrder, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, getTodayOrders, getOrderCustomerDetails
 }

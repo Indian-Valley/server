@@ -27,6 +27,9 @@ const customer_event_controller = require('./controllers/events/customer_event_c
 router.post('/orders', requireCustomer, orders_controller.addOrder);
 router.get('/orders', requireStaff, orders_controller.getAllOrders);
 router.get('/orders/today', requireStaff, orders_controller.getTodayOrders);
+router.get('/orders/between', requireStaff, orders_controller.getOrdersBetween); // ?from=&to= (ISO times)
+router.get('/orders/open', requireStaff, orders_controller.getOpenOrders); // ?before= (ISO time)
+router.post('/orders/bulk-close', requireStaff, orders_controller.bulkCloseOrders);
 router.get('/orders/:id', requireUser, orders_controller.getOrderById); // staff, or the order's customer
 router.patch('/orders/:id', requireStaff, orders_controller.updateOrderStatus);
 router.delete('/orders/:id', requireStaff, orders_controller.deleteOrder);
@@ -67,7 +70,12 @@ router.post('/customer-signup', requireCustomer, stripe_controller.customerSignU
 
 // Notifications Endpoint
 router.get('/notifications/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), notifications_controller.getNotifications)
+router.post('/notifications/broadcast', requireStaff, notifications_controller.broadcast)
+router.put('/push-tokens', requireCustomer, notifications_controller.registerPushToken)
+router.delete('/push-tokens', requireCustomer, notifications_controller.removePushToken)
+
 // App Data Endpoint
 router.get('/app-data', app_data_controller.getAppData)
+router.patch('/app-data/accepting-orders', requireStaff, app_data_controller.setAcceptingOrders)
 
 module.exports = router;
