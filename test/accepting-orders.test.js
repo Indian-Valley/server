@@ -2,8 +2,7 @@
 const { test, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
-
-process.env.STRIPE_SECRET_KEY ??= 'sk_test_stub'
+const { stripe, payment } = require('./fake_stripe')
 
 let rows
 const inserted = []
@@ -38,13 +37,14 @@ const { addOrder } = require('../services/order_service.js')
 const { checkout } = require('../services/stripe_service.js')
 
 const order = (payment_method) => ({
-    customer_name: 'Test', customer_id: 1, items: [], total_price: 5, is_delivery: false,
+    customer_name: 'Test', customer_id: 1, stripe_id: 'cus_1', items: [], total_price: 5, is_delivery: false,
     payment_method, service_fee: 0.5, subtotal: 4.5
 })
 
 beforeEach(() => {
     rows = [{ data: 'Service Fee', value: 0.5 }]
     inserted.length = 0
+    stripe.payments = [payment('pi_1')]
 })
 
 test('orders are accepted when the setting has never been saved', async () => {

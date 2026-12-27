@@ -1,13 +1,21 @@
 const supabase = require('../supabaseClient.js')
 const { sendEventToStaff } = require('../controllers/events/staff_event_controller')
 const { newPointsTransaction, validatePoints } = require('./points_service')
-const { sendNotification } = require('./notification_service')
+const { sendNotification, sendReceipt } = require('./notification_service')
 const { getAppDataField, assertAcceptingOrders } = require('./app_data_service')
+const { sortIntoSections } = require('./menu_service')
+const { findPayment, linkPayment } = require('./stripe_service')
 
 const STATUS_PUSH_MESSAGES = {
     'DELIVERING': 'Your order is on its way!',
     'READY TO COLLECT': 'Your order is ready to collect!',
     'COMPLETED': 'Your order is complete. Enjoy!'
+}
+
+// Only for the changes a customer has to do something about.
+const STATUS_TEXT_MESSAGES = {
+    'DELIVERING': order => `Your order #${order.id} is on its way!${order.payment_method === 'CASH' ? ` Please have £${Number(order.total_price).toFixed(2)} ready.` : ''}`,
+    'READY TO COLLECT': order => `Your order #${order.id} is ready to collect.`
 }
 
 const PAGE_SIZE = 1000 // Supabase's limit per query
@@ -138,18 +146,22 @@ async function updateOrderStatus(id, { status }) {
     const { data, error } = await supabase.from('orders')
                                           .update({ status })
                                           .eq('id', id)
-                                          .select('id, customer_id')
+                                          .neq('status', status)
+                                          .select('id, customer_id, payment_method, total_price')
                                           .maybeSingle()
 
     if (error) throw new Error('Failed to update order status')
-    if (!data) throw new Error(`No order found with id ${id}`)
+    // Nothing changed: it's either a wrong id, or a second press of a button that customers have
+    // already been told about.
+    if (!data) return getOrderById(id)
 
     // In the background: the status is saved, so a notification problem mustn't fail the request.
     if (data.customer_id) sendNotification(data.customer_id, {
         type: 'ORDER_STATUS_UPDATE',
         title: 'Order Status Updated!',
         message: status,
-        pushMessage: STATUS_PUSH_MESSAGES[status]
+        pushMessage: STATUS_PUSH_MESSAGES[status],
+        textMessage: STATUS_TEXT_MESSAGES[status]?.(data)
     }).catch(err => console.error(`Failed to notify customer about order ${id}`, err))
 
     return data
@@ -169,10 +181,12 @@ async function deleteOrder(id) {
     return data
 }
 
+// `customer_id` and `stripe_id` have to come from the caller's own record.
 async function addOrder(orderData) {
     const {
         customer_name,
         customer_id,
+        stripe_id,
         items,
         total_price,
         is_delivery,
@@ -205,6 +219,17 @@ async function addOrder(orderData) {
     // paid, so an order placed just as staff pause must still go through.
     if (payment_method !== 'CARD') await assertAcceptingOrders()
 
+    // Refused if Stripe says they haven't paid. If Stripe can't be reached the order still goes
+    // through, as they probably have.
+    let payment = null
+    if (payment_method === 'CARD') {
+        payment = await findPayment(stripe_id).catch(err => {
+            console.error('Failed to look up a payment', err)
+            return null
+        })
+        if (payment === undefined) throw new Error('We could not find your payment')
+    }
+
     if (points_redeemed && points_redeemed > 0) {
         await validatePoints({ customer_id, points_redeemed })
     }
@@ -229,12 +254,19 @@ async function addOrder(orderData) {
     if (is_delivery && delivery_fee) other['Delivery Fee'] = delivery_fee
     if (discounts) other['Discounts'] = discounts
     if (points_redeemed) other['Points Redeemed'] = points_redeemed
+    if (payment) other['Payment'] = payment.details
+
+    // Only for how it's printed, so it mustn't stop an order.
+    const sorted = await sortIntoSections(items).catch(err => {
+        console.error('Failed to sort an order into sections', err)
+        return items
+    })
 
     const { data, error } = await supabase.from('orders')
                                           .insert({
                                               customer_name,
                                               customer_id,
-                                              items,
+                                              items: sorted,
                                               total_price,
                                               is_delivery,
                                               status: 'PENDING',
@@ -271,7 +303,9 @@ async function addOrder(orderData) {
     }
 
     console.log('Order created successfully')
+    if (payment) linkPayment(payment.id, data.id).catch(err => console.error(`Failed to link a payment to order ${data.id}`, err))
     sendEventToStaff({ type: 'NEW_ORDER' })
+    sendReceipt(data).catch(err => console.error(`Failed to send the receipt for order ${data.id}`, err))
 
     return data
 }

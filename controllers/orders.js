@@ -67,7 +67,7 @@ async function deleteOrder(req, res) {
 
 async function addOrder(req, res) {
     try {
-        const data = await orderService.addOrder({ ...req.body, customer_id: req.customer.id })
+        const data = await orderService.addOrder({ ...req.body, customer_id: req.customer.id, stripe_id: req.customer.stripe_id })
         return res.status(200).json({ success: true, message: 'Order created successfully', order: data })
     } catch (err) {
         console.error(err)

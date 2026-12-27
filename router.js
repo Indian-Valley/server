@@ -12,13 +12,14 @@ const points_controller = require('./controllers/points.js');
 const stripe_controller = require('./controllers/stripe.js');
 const app_data_controller = require('./controllers/app_data.js');
 const notifications_controller = require('./controllers/notifications')
+const stop_offers_controller = require('./controllers/stop_offers')
 
 // event controllers
 const staff_event_controller = require('./controllers/events/staff_event_controller.js');
 const customer_event_controller = require('./controllers/events/customer_event_controller.js');
 
 // Access levels (see middleware/auth.js):
-//   public    – menu, app data, Stripe publishable key (needed to browse as a guest)
+//   public    – menu, app data, Stripe publishable key (needed to browse as a guest), stopping offers
 //   customer  – the signed-in customer's own data only; IDs come from the auth token
 //   staff     – restaurant staff (app_metadata.role = 'staff')
 
@@ -69,10 +70,17 @@ router.post('/stripe/checkout', requireCustomer, stripe_controller.checkout)
 router.post('/customer-signup', requireCustomer, stripe_controller.customerSignUp)
 
 // Notifications Endpoint
+router.get('/notifications/audience', requireStaff, notifications_controller.getAudience)
 router.get('/notifications/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), notifications_controller.getNotifications)
 router.post('/notifications/broadcast', requireStaff, notifications_controller.broadcast)
 router.put('/push-tokens', requireCustomer, notifications_controller.registerPushToken)
 router.delete('/push-tokens', requireCustomer, notifications_controller.removePushToken)
+router.get('/notification-preferences', requireCustomer, notifications_controller.getPreferences)
+router.patch('/notification-preferences', requireCustomer, notifications_controller.savePreferences)
+
+// The link in every offer sent by email or text. The code in it is all a customer needs to stop them.
+router.get('/stop/:channel/:code', stop_offers_controller.askToStop)
+router.post('/stop/:channel/:code', stop_offers_controller.stop)
 
 // App Data Endpoint
 router.get('/app-data', app_data_controller.getAppData)

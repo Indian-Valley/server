@@ -1,9 +1,20 @@
 const { sendEventToCustomer } = require('../controllers/events/customer_event_controller')
 const { sendPush } = require('./push_service')
+const { canEmail, sendEmails } = require('./email_service')
+const { canText, toMobile, sendText, sendTexts } = require('./sms_service')
+const { getPreferences, getSubscribers } = require('./preference_service')
+const { getCustomerById } = require('./customer_service')
+const { getAddress } = require('./address_service')
+const { receiptEmail } = require('../emails/receipt')
+const { postEmail } = require('../emails/post')
 const supabase = require('../supabaseClient')
 
 const PAGE_SIZE = 1000 // Supabase's limit per query
 const INSERT_SIZE = 500
+
+// Resend's free plan stops after 100 emails a day, and login codes and receipts are part of that. So
+// a post that would use most of them isn't emailed. Raise this after moving to a paid plan.
+const MOST_POST_EMAILS = Number(process.env.MOST_POST_EMAILS || 50)
 
 // What staff can post, and the customer preference each kind respects for push notifications.
 const POST_CATEGORIES = {
@@ -15,7 +26,7 @@ const POST_CATEGORIES = {
 
 /**
  * Notify one customer about their order. `pushMessage` is the wording for their phone's lock
- * screen; `message` is what the app itself uses.
+ * screen; `message` is what the app itself uses. `textMessage` is optional, as texts cost money.
  */
 async function sendNotification(customerId, notification) {
 
@@ -45,6 +56,23 @@ async function sendNotification(customerId, notification) {
         console.log(error)
         throw new Error('Failed to save notification')
     }
+
+    if (notification.textMessage && canText() && (await getPreferences(customerId)).sms_orders) {
+        const to = toMobile((await getCustomerById(customerId)).tel)
+        if (to) await sendText({ to, text: notification.textMessage })
+    }
+}
+
+/** Email a customer the receipt for the order they've just placed, unless they've turned those off. */
+async function sendReceipt(order) {
+    if (!canEmail() || !(await getPreferences(order.customer_id)).email_orders) return
+
+    const { first_names, user_id } = await getCustomerById(order.customer_id)
+    const address = order.is_delivery ? await getAddress(order.delivery_address) : null
+    const { data, error } = await supabase.auth.admin.getUserById(user_id)
+    if (error) throw error
+
+    await sendEmails([{ to: data.user.email, ...receiptEmail(order, first_names, address) }])
 }
 
 // Customers who can still sign in; deleted accounts keep their row but lose their user_id.
@@ -68,8 +96,45 @@ async function getActiveCustomerIds() {
     }
 }
 
-/** Send a staff post to every customer: saved in their app, and pushed to phones that allow it. */
-async function broadcast({ category, title, message }) {
+// Emails are kept with the login details, not in the customers table. Resolves to user id -> email.
+async function getEmails() {
+    const emails = new Map()
+    for (let page = 1; ; page++) {
+        const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: PAGE_SIZE })
+        if (error) throw error
+        data.users.forEach(user => emails.set(user.id, user.email))
+        if (data.users.length < PAGE_SIZE) return emails
+    }
+}
+
+// Where the server can be reached. LINKS_URL is for a shorter address of our own.
+const stopLink = (channel, code) => {
+    const { LINKS_URL, RENDER_EXTERNAL_URL, SERVER_URL } = process.env
+    return `${LINKS_URL || RENDER_EXTERNAL_URL || SERVER_URL}/stop/${channel}/${code}`
+}
+
+async function getTextReaders() {
+    const subscribers = await getSubscribers('sms_offers')
+    return subscribers.map(({ tel, code }) => ({ to: toMobile(tel), code })).filter(({ to }) => to)
+}
+
+/**
+ * How many customers a post would reach by email and by text, or null for one that isn't set up. A
+ * post can't be emailed to more than `mostEmails`.
+ */
+async function getAudience() {
+    const [email, sms] = await Promise.all([
+        canEmail() ? getSubscribers('email_offers') : null,
+        canText() ? getTextReaders() : null
+    ])
+    return { email: email?.length ?? null, sms: sms?.length ?? null, mostEmails: MOST_POST_EMAILS }
+}
+
+/**
+ * Send a staff post to every customer: saved in their app, and pushed to phones that allow it. With
+ * `email` or `sms`, also to the customers who have asked for offers that way.
+ */
+async function broadcast({ category, title, message, email, sms }) {
     const post = Object.hasOwn(POST_CATEGORIES, category ?? '') ? POST_CATEGORIES[category] : null
     title = typeof title === 'string' ? title.trim() : ''
     message = typeof message === 'string' ? message.trim() : ''
@@ -79,6 +144,12 @@ async function broadcast({ category, title, message }) {
     if (!message || message.length > 500) throw new Error('The message must be 1 to 500 characters')
 
     const customerIds = await getActiveCustomerIds()
+    const emailReaders = email === true && canEmail() ? await getSubscribers('email_offers') : []
+    const textReaders = sms === true && canText() ? await getTextReaders() : []
+
+    if (emailReaders.length > MOST_POST_EMAILS) {
+        throw new Error(`${emailReaders.length} customers want offers by email, which is more than the email plan allows at once. Post this without email, or upgrade the plan`)
+    }
 
     for (let i = 0; i < customerIds.length; i += INSERT_SIZE) {
         const { error } = await supabase.from('notifications').insert(
@@ -97,7 +168,15 @@ async function broadcast({ category, title, message }) {
         customer_id: null, preference: post.preference, title, body: message, data: { type: post.type }
     })
 
-    return { customers: customerIds.length, pushed }
+    const emails = emailReaders.length > 0 ? await getEmails() : null
+    const emailed = await sendEmails(emailReaders.map(({ user_id, code }) => ({
+        to: emails.get(user_id), ...postEmail({ title, message }, stopLink('email', code))
+    })))
+    const texted = await sendTexts(textReaders.map(({ to, code }) => ({
+        to, text: `${title}\n${message}\nStop texts: ${stopLink('sms', code)}`
+    })))
+
+    return { customers: customerIds.length, pushed, emailed, texted }
 }
 
 async function getNotifications(customer_id) {
@@ -120,5 +199,5 @@ async function getNotifications(customer_id) {
 }
 
 module.exports = {
-    sendNotification, broadcast, getNotifications
+    sendNotification, sendReceipt, broadcast, getAudience, getNotifications
 }

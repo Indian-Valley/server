@@ -80,6 +80,47 @@ async function customerSignUp({ customer, email, firstName, lastName }) {
     return data
 }
 
+const DAY = 24 * 60 * 60
+
+// "apple_pay" -> "Apple Pay", "visa" -> "Visa"
+const inWords = name => name.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ')
+
+/**
+ * The payment behind an order a customer has just placed: the latest one of theirs that isn't for
+ * another order yet (see linkPayment). Resolves to undefined if there isn't one, which means they
+ * haven't paid. { id, details: { method: 'Visa', last4: '4242', wallet: 'Apple Pay', amount: 21.5 } }
+ */
+async function findPayment(stripe_id) {
+    if (!stripe_id) return undefined // Stripe would search everyone's payments
+
+    const { data } = await stripe.paymentIntents.list({
+        customer: stripe_id,
+        created: { gte: Math.floor(Date.now() / 1000) - DAY },
+        limit: 20,
+        expand: ['data.latest_charge']
+    })
+    const payment = data.find(({ status, metadata }) => ['succeeded', 'processing'].includes(status) && !metadata.order_id)
+    if (!payment) return undefined
+
+    const paidWith = payment.latest_charge?.payment_method_details
+    const card = paidWith?.card ?? paidWith?.[paidWith.type]?.funding?.card // Revolut Pay has the card inside it
+    const wallet = paidWith?.type === 'card' ? card.wallet?.type : paidWith?.type
+
+    return {
+        id: payment.id,
+        details: {
+            ...(card?.brand && { method: inWords(card.brand), last4: card.last4 }),
+            ...(wallet && { wallet: inWords(wallet) }),
+            amount: payment.amount / 100
+        }
+    }
+}
+
+/** Marks a payment as used, and says in Stripe's dashboard which order it's for. */
+function linkPayment(payment_id, order_id) {
+    return stripe.paymentIntents.update(payment_id, { description: `Order #${order_id}`, metadata: { order_id: String(order_id) } })
+}
+
 function getKeys() {
     return {
         publishableKey: process.env.STRIPE_PUBLISHABLE_KEY
@@ -87,5 +128,5 @@ function getKeys() {
 }
 
 module.exports = {
-    checkout, customerSignUp, getKeys
+    checkout, customerSignUp, findPayment, linkPayment, getKeys
 }

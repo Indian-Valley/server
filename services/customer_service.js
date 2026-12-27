@@ -115,12 +115,14 @@ async function deleteCustomer(user_id) {
         throw new Error('Failed to delete customer')
     }
 
-    // Stop push notifications to their devices.
-    const { error: tokensError } = await supabase
-        .from('push_tokens')
-        .delete()
-        .in('customer_id', resCustomerTable.data.map(customer => customer.id))
-    if (tokensError) console.error('error removing push tokens', tokensError)
+    // Stop notifications to their devices, email and phone number.
+    for (const table of ['push_tokens', 'notification_preferences']) {
+        const { error } = await supabase
+            .from(table)
+            .delete()
+            .in('customer_id', resCustomerTable.data.map(customer => customer.id))
+        if (error) console.error(`error removing ${table}`, error)
+    }
 
     const { data, error } = await supabase.auth.admin.deleteUser(user_id)
 
@@ -133,6 +135,6 @@ async function deleteCustomer(user_id) {
 }
 
 module.exports = {
-    getCustomer, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, deleteCustomer,
+    getCustomer, getCustomerById, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, deleteCustomer,
     userOwnsCustomer
 }
