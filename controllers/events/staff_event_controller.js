@@ -5,14 +5,16 @@ let staffClients = []
 // that nothing between here and there closes it for being quiet.
 const PING_INTERVAL = 20_000
 
-const ping = () => staffClients.forEach(client => client.write('data: {"type":"PING"}\n\n'))
+const PING = 'data: {"type":"PING"}\n\n'
+
+const ping = () => staffClients.forEach(client => client.write(PING))
 setInterval(ping, PING_INTERVAL).unref()
 
 async function receiveStaffConnection(req, res) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders(); // so the till knows it's connected, rather than at the first event
+    res.write(PING) // so the till knows it's connected, rather than at the first event
 
     staffClients.push(res)
     console.log(`Staff app connected (${staffClients.length} now)`);

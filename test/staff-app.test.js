@@ -16,10 +16,9 @@ const HOME = { id: 7, customer_id: 1, line1: '1 High Street', line2: null, town:
 
 /** A till that's listening. `heard` fills up with the events it's sent. */
 function connect() {
-    const till = { heard: [], headers: {}, flushed: false }
+    const till = { heard: [], headers: {} }
     const res = {
         setHeader: (name, value) => { till.headers[name] = value },
-        flushHeaders: () => { till.flushed = true },
         write: text => {
             const [, json] = /^data: (.*)\n\n$/s.exec(text)
             till.heard.push(JSON.parse(json))
@@ -30,7 +29,12 @@ function connect() {
 }
 
 const tills = []
-const newTill = () => { const till = connect(); tills.push(till); return till }
+const newTill = () => {
+    const till = connect()
+    tills.push(till)
+    till.greeting = till.heard.shift()
+    return till
+}
 
 beforeEach(async () => {
     tills.splice(0).forEach(till => till.close())
@@ -105,7 +109,7 @@ test('tills are still told about an order that can\'t be looked up', async () =>
 test('a till knows it\'s connected straight away, and is pinged until it leaves', () => {
     const [stays, leaves] = [newTill(), newTill()]
     assert.equal(stays.headers['Content-Type'], 'text/event-stream')
-    assert.ok(stays.flushed)
+    assert.deepEqual(stays.greeting, { type: 'PING' })
     events.ping()
     leaves.close()
     events.ping()
