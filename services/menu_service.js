@@ -54,7 +54,8 @@ async function getMenu() {
     const version = await getAppDataField('Menu Version')
     if (menu?.version === version) return menu
 
-    const [items, categories] = await Promise.all(['menu_items', 'menu_categories'].map(table => supabase.from(table).select('*')))
+    // Without an order, the database puts a dish that's been changed after all the others.
+    const [items, categories] = await Promise.all(['menu_items', 'menu_categories'].map(table => supabase.from(table).select('*').order('id')))
     if (items.error || categories.error) {
         console.error(items.error ?? categories.error)
         throw new Error('Failed to get the menu')

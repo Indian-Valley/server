@@ -65,6 +65,12 @@ test('a new price counts from when the menu version goes up, the same as on phon
     assert.equal((await menu.getMenuItems()).find(({ id }) => id === 736).price, 3.5)
 })
 
+test('dishes are always in the order of their ids, however the database gives them', async () => {
+    const ids = db.tables.menu_items.map(({ id }) => id)
+    db.tables.menu_items.push(...db.tables.menu_items.splice(0, 3)) // as it does once those three are changed
+    assert.deepEqual((await menu.getMenuItems()).map(({ id }) => id), ids)
+})
+
 // ── Sections ──
 
 const sections = async items => (await menu.sortIntoSections(items.map(item => typeof item === 'string' ? { name: item } : item)))

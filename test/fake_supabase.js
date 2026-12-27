@@ -10,6 +10,7 @@ function from(table) {
     let action = 'select'
     let payload
     let range = null
+    let sort = null
     let withCustomers = false
     const filters = []
     const q = {
@@ -24,7 +25,7 @@ function from(table) {
         not: (col, _op, v) => { filters.push(r => r[col] !== v); return q },
         gte: (col, v) => { filters.push(r => r[col] >= v); return q },
         lt: (col, v) => { filters.push(r => r[col] < v); return q },
-        order: () => q,
+        order: (col, { ascending = true } = {}) => { sort = (a, b) => (a[col] > b[col] ? 1 : a[col] < b[col] ? -1 : 0) * (ascending ? 1 : -1); return q },
         range: (first, last) => { range = [first, last]; return q },
         maybeSingle: async () => { const { data, error } = await q; return { data: data?.[0] ?? null, error } },
         single: () => q.maybeSingle(),
@@ -45,6 +46,7 @@ function from(table) {
                 return { data: [row], error: null }
             }
             const hits = rows.filter(match).map(r => action === 'update' ? Object.assign(r, payload) : r)
+            if (sort) hits.sort(sort)
             if (action === 'delete') db.tables[table] = rows.filter(r => !match(r))
             const data = range ? hits.slice(range[0], range[1] + 1) : hits
             return {

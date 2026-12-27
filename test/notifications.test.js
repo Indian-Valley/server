@@ -55,7 +55,7 @@ test('a post is saved for every active customer but not deleted accounts', async
 
 test('only devices that opted in to offers are pushed, and dead ones are removed', async () => {
     const result = await broadcast(post)
-    assert.deepEqual(pushes.map(p => p.to), ['ExponentPushToken[yes]', 'ExponentPushToken[gone]'])
+    assert.deepEqual(pushes.map(p => p.to), ['ExponentPushToken[gone]', 'ExponentPushToken[yes]'])
     assert.equal(result.pushed, 1)
     assert.equal(db.tables.push_tokens.some(t => t.token.includes('gone')), false)
 })
@@ -106,9 +106,9 @@ test('bulk close only closes the chosen open orders and tells nobody', async () 
     for (const bad of [undefined, [], ['1'], [1.5]]) await assert.rejects(orders.bulkCloseOrders(bad))
 })
 
-test('orders are looked up by day, and open orders by cut-off', async () => {
+test('orders are looked up by day, newest first, and open orders by cut-off', async () => {
     const day = await orders.getOrdersBetween('2026-08-31T00:00:00Z', '2026-09-01T00:00:00Z')
-    assert.deepEqual(day.map(o => o.id), [1, 2])
+    assert.deepEqual(day.map(o => o.id), [2, 1])
     assert.deepEqual((await orders.getOpenOrdersBefore('2026-09-01T00:00:00Z')).map(o => o.id), [1])
     await assert.rejects(orders.getOrdersBetween('nope', '2026-09-01T00:00:00Z'))
 })
