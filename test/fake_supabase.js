@@ -11,10 +11,10 @@ function from(table) {
     let payload
     let range = null
     let sort = null
-    let withCustomers = false
+    let columns = ''
     const filters = []
     const q = {
-        select: columns => { withCustomers = columns?.includes('customers (') ?? false; return q },
+        select: wanted => { columns = wanted ?? ''; return q },
         insert: rows => { action = 'insert'; payload = [].concat(rows); return q },
         update: values => { action = 'update'; payload = values; return q },
         upsert: row => { action = 'upsert'; payload = row; return q },
@@ -49,13 +49,23 @@ function from(table) {
             if (sort) hits.sort(sort)
             if (action === 'delete') db.tables[table] = rows.filter(r => !match(r))
             const data = range ? hits.slice(range[0], range[1] + 1) : hits
-            return {
-                data: withCustomers ? data.map(r => ({ ...r, customers: db.tables.customers.find(c => c.id === r.customer_id) })) : data,
-                error: null
-            }
+            return { data: data.map(row => withLinked(row, columns)), error: null }
         }).then(resolve, reject)
     }
     return q
+}
+
+// What `select` can bring along from another table, by how it's asked for.
+const linked = (table, id) => db.tables[table]?.find(row => row.id === id) ?? null
+const LINKS = {
+    'customers (': row => ({ customers: linked('customers', row.customer_id) ?? undefined }),
+    'customer:customers!orders_customer_id_fkey (': row => ({ customer: linked('customers', row.customer_id) }),
+    'address:addresses!orders_delivery_address_fkey (': row => ({ address: linked('addresses', row.delivery_address) })
+}
+
+function withLinked(row, columns) {
+    const asked = Object.keys(LINKS).filter(link => columns.includes(link))
+    return asked.length > 0 ? Object.assign({ ...row }, ...asked.map(link => LINKS[link](row))) : row
 }
 
 const admin = {

@@ -18,6 +18,12 @@ const STATUS_TEXT_MESSAGES = {
     'READY TO COLLECT': order => `Your order #${order.id} is ready to collect.`
 }
 
+// Orders for the staff app come with who placed them and where they're going, so that a list of
+// orders doesn't need two more requests for each one.
+const WITH_CONTACT = `*,
+    customer:customers!orders_customer_id_fkey (first_names, last_name, tel),
+    address:addresses!orders_delivery_address_fkey (id, line1, line2, town, postcode, delivery_notes)`
+
 const PAGE_SIZE = 1000 // Supabase's limit per query
 const MAX_BULK_CLOSE = 500
 
@@ -45,12 +51,12 @@ async function fetchAllPages(buildQuery) {
 async function getOrdersBetween(from, to) {
     const start = parseTime(from, 'from')
     const end = parseTime(to, 'to')
-    return fetchAllPages(() => supabase.from('orders').select('*').gte('created_at', start).lt('created_at', end))
+    return fetchAllPages(() => supabase.from('orders').select(WITH_CONTACT).gte('created_at', start).lt('created_at', end))
 }
 
 async function getOpenOrdersBefore(before) {
     const end = parseTime(before, 'before')
-    return fetchAllPages(() => supabase.from('orders').select('*').lt('created_at', end).neq('status', 'COMPLETED'))
+    return fetchAllPages(() => supabase.from('orders').select(WITH_CONTACT).lt('created_at', end).neq('status', 'COMPLETED'))
 }
 
 // Tidies up old orders nobody marked as done. Deliberately doesn't notify the customers.
@@ -93,7 +99,7 @@ async function getTodayOrders() {
     today.setSeconds(0)
 
     const { data, error } = await supabase.from('orders')
-                                          .select('*')
+                                          .select(WITH_CONTACT)
                                           .gte('created_at', today.toDateString())
                                           .order('created_at', { ascending: false })
 
@@ -304,10 +310,24 @@ async function addOrder(orderData) {
 
     console.log('Order created successfully')
     if (payment) linkPayment(payment.id, data.id).catch(err => console.error(`Failed to link a payment to order ${data.id}`, err))
-    sendEventToStaff({ type: 'NEW_ORDER' })
+    announceOrder(data.id)
     sendReceipt(data).catch(err => console.error(`Failed to send the receipt for order ${data.id}`, err))
 
     return data
+}
+
+// The order is sent along, so that the till can show it straight away. If it can't be looked up,
+// the till is still told, and loads it itself.
+async function announceOrder(id) {
+    let order = null
+    try {
+        const { data, error } = await supabase.from('orders').select(WITH_CONTACT).eq('id', id).maybeSingle()
+        if (error) throw error
+        order = data
+    } catch (err) {
+        console.error(`Failed to look up order ${id} for the staff app`, err)
+    }
+    sendEventToStaff({ type: 'NEW_ORDER', ...(order && { order }) })
 }
 
 // Contact details staff need to fulfil an order. Deliberately excludes Stripe IDs, points etc.
