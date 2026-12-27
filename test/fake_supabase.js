@@ -6,6 +6,13 @@ const db = { tables: {}, users: [], failTable: null }
 
 const PRIMARY_KEYS = { push_tokens: 'token', notification_preferences: 'customer_id' }
 
+// The database won't delete a row while one of these still points to it.
+const POINTED_TO_BY = {
+    addresses: [['orders', 'delivery_address'], ['customers', 'default_address']],
+    customers: [['orders', 'customer_id'], ['addresses', 'customer_id'], ['notifications', 'customer_id'], ['points_transactions', 'customer_id']]
+}
+const inUse = (table, id) => (POINTED_TO_BY[table] ?? []).some(([other, col]) => db.tables[other]?.some(row => row[col] === id))
+
 function from(table) {
     let action = 'select'
     let payload
@@ -22,6 +29,7 @@ function from(table) {
         eq: (col, v) => { filters.push(r => r[col] === v); return q },
         neq: (col, v) => { filters.push(r => r[col] !== v); return q },
         in: (col, vs) => { filters.push(r => vs.includes(r[col])); return q },
+        is: (col, v) => { filters.push(r => (r[col] ?? null) === v); return q },
         not: (col, _op, v) => { filters.push(r => r[col] !== v); return q },
         gte: (col, v) => { filters.push(r => r[col] >= v); return q },
         lt: (col, v) => { filters.push(r => r[col] < v); return q },
@@ -44,6 +52,9 @@ function from(table) {
                 if (row) Object.assign(row, payload)
                 else rows.push(row = { ...payload })
                 return { data: [row], error: null }
+            }
+            if (action === 'delete' && rows.some(r => match(r) && inUse(table, r.id))) {
+                return { data: null, error: { code: '23503', message: 'still referenced' } }
             }
             const hits = rows.filter(match).map(r => action === 'update' ? Object.assign(r, payload) : r)
             if (sort) hits.sort(sort)
@@ -71,7 +82,11 @@ function withLinked(row, columns) {
 const admin = {
     getUserById: async id => ({ data: { user: db.users.find(u => u.id === id) }, error: null }),
     listUsers: async ({ page, perPage }) => ({ data: { users: db.users.slice((page - 1) * perPage, page * perPage) }, error: null }),
-    deleteUser: async id => { db.users = db.users.filter(u => u.id !== id); return { data: {}, error: null } }
+    deleteUser: async id => {
+        if (db.tables.customers.some(row => row.user_id === id)) return { data: null, error: { message: 'Database error deleting user' } }
+        db.users = db.users.filter(u => u.id !== id)
+        return { data: {}, error: null }
+    }
 }
 
 require.cache[path.resolve(__dirname, '../supabaseClient.js')] = {

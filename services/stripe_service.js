@@ -121,6 +121,13 @@ function linkPayment(payment_id, order_id) {
     return stripe.paymentIntents.update(payment_id, { description: `Order #${order_id}`, metadata: { order_id: String(order_id) } })
 }
 
+/** Erases a customer from Stripe, along with their saved cards. It keeps its own record of past payments. */
+async function deleteStripeCustomer(stripe_id) {
+    await stripe.customers.del(stripe_id).catch(err => {
+        if (err.code !== 'resource_missing') throw err // otherwise they're already gone
+    })
+}
+
 function getKeys() {
     return {
         publishableKey: process.env.STRIPE_PUBLISHABLE_KEY
@@ -128,5 +135,5 @@ function getKeys() {
 }
 
 module.exports = {
-    checkout, customerSignUp, findPayment, linkPayment, getKeys
+    checkout, customerSignUp, findPayment, linkPayment, deleteStripeCustomer, getKeys
 }

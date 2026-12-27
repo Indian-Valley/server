@@ -25,7 +25,6 @@ global.fetch = async (url, { body, headers }) => {
 
 const { broadcast, getAudience } = require('../services/notification_service.js')
 const { getPreferences, savePreferences } = require('../services/preference_service.js')
-const { deleteCustomer } = require('../services/customer_service.js')
 const { toMobile } = require('../services/sms_service.js')
 const { receiptEmail } = require('../emails/receipt.js')
 const stopOffers = require('../controllers/stop_offers.js')
@@ -191,12 +190,6 @@ test('marketing and texts start off, and saving one preference leaves the others
     assert.equal(db.tables.notification_preferences[0].customer_id, 1)
     assert.equal(db.tables.notification_preferences[0].unsubscribe_code, undefined)
     await assert.rejects(savePreferences(1, { nope: true }))
-})
-
-test('deleting an account removes its preferences', async () => {
-    db.tables.notification_preferences = [preferences(1, { sms_offers: true }), preferences(2)]
-    await deleteCustomer('a')
-    assert.deepEqual(db.tables.notification_preferences.map(p => p.customer_id), [2])
 })
 
 // ── The link that stops offers ──

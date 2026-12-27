@@ -177,14 +177,19 @@ async function deleteOrder(id) {
     const { data, error } = await supabase.from('orders')
                                           .delete()
                                           .eq('id', id)
+                                          .select('delivery_address')
 
     if (error) {
         console.log(error)
         throw new Error('Failed to delete order')
     }
 
+    // If the customer has removed that address since, it was only being kept for this order. The
+    // database refuses if another order went there too.
+    const address = data[0]?.delivery_address
+    if (address) await supabase.from('addresses').delete().eq('id', address).is('customer_id', null)
+
     console.log(`Order ${id} deleted successfully`)
-    return data
 }
 
 // `customer_id` and `stripe_id` have to come from the caller's own record.
@@ -286,8 +291,6 @@ async function addOrder(orderData) {
                                           .select()
                                           .single()
 
-    console.log(data)
-
     if (error) {
         console.log(error)
         throw new Error('Failed to create order')
@@ -308,7 +311,7 @@ async function addOrder(orderData) {
         })
     }
 
-    console.log('Order created successfully')
+    console.log(`Order ${data.id} created successfully`)
     if (payment) linkPayment(payment.id, data.id).catch(err => console.error(`Failed to link a payment to order ${data.id}`, err))
     announceOrder(data.id)
     sendReceipt(data).catch(err => console.error(`Failed to send the receipt for order ${data.id}`, err))

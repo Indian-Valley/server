@@ -75,7 +75,7 @@ async function sendReceipt(order) {
     await sendEmails([{ to: data.user.email, ...receiptEmail(order, first_names, address) }])
 }
 
-// Customers who can still sign in; deleted accounts keep their row but lose their user_id.
+// Customers who can still sign in. A deleted account has no user_id, while it waits for its last order.
 async function getActiveCustomerIds() {
     const ids = []
     for (let from = 0; ; from += PAGE_SIZE) {

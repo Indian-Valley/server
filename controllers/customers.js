@@ -1,4 +1,5 @@
 const customerService = require('../services/customer_service.js')
+const { deleteAccount } = require('../services/delete_account_service.js')
 
 async function getCustomer(req, res) {
     try {
@@ -43,7 +44,7 @@ async function getCustomerPreviousOrders(req, res) {
 async function deleteCustomer(req, res) {
     try {
         // Always the signed-in user's own account; any user_id in the body is ignored.
-        await customerService.deleteCustomer(req.authUser.id)
+        await deleteAccount(req.authUser.id)
         return res.status(200).json({ success: true, message: 'Customer deleted successfully' })
     } catch (err) {
         console.error(err)

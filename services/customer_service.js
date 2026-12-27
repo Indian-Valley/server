@@ -101,40 +101,6 @@ async function getCustomerPreviousOrders(customer_id) {
     return data
 }
 
-async function deleteCustomer(user_id) {
-    console.log('deleting customer', user_id)
-
-    const resCustomerTable = await supabase
-        .from('customers')
-        .update({ user_id: null })
-        .eq('user_id', user_id)
-        .select('id')
-
-    if (resCustomerTable?.error) {
-        console.error('error clearing user_id from customer table', resCustomerTable?.error)
-        throw new Error('Failed to delete customer')
-    }
-
-    // Stop notifications to their devices, email and phone number.
-    for (const table of ['push_tokens', 'notification_preferences']) {
-        const { error } = await supabase
-            .from(table)
-            .delete()
-            .in('customer_id', resCustomerTable.data.map(customer => customer.id))
-        if (error) console.error(`error removing ${table}`, error)
-    }
-
-    const { data, error } = await supabase.auth.admin.deleteUser(user_id)
-
-    if (error) {
-        console.error('error deleting user from auth table', error)
-        throw new Error('Failed to delete customer')
-    }
-
-    return data
-}
-
 module.exports = {
-    getCustomer, getCustomerById, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, deleteCustomer,
-    userOwnsCustomer
+    getCustomer, getCustomerById, updateCustomerDetails, getCustomerCurrentOrders, getCustomerPreviousOrders, userOwnsCustomer
 }
