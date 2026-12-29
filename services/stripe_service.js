@@ -6,6 +6,10 @@ const { validatePoints } = require('./points_service')
 
 const connectedAccountID = process.env.STRIPE_CONNECTED_ACCOUNT_ID
 
+// Card statements say whose Stripe account it is, and then this: "NEXA* INDIAN VALLEY". Stripe cuts it off
+// after 22 characters, so the shortened descriptor in Stripe's settings can have 7 at most.
+const ON_STATEMENTS = 'INDIAN VALLEY'
+
 async function checkout({ customer_id, stripe_id, items, delivery, points_redeemed = 0 }) {
     if (!stripe_id) throw new Error('No payment account found for this customer')
     await assertAcceptingOrders()
@@ -44,6 +48,7 @@ async function checkout({ customer_id, stripe_id, items, delivery, points_redeem
             destination: connectedAccountID,
         },
         application_fee_amount: app_fee,
+        statement_descriptor_suffix: ON_STATEMENTS,
         setup_future_usage: 'on_session',
     })
 
@@ -131,7 +136,8 @@ function startGuestPayment(amount) {
         transfer_data: {
             destination: connectedAccountID,
         },
-        application_fee_amount: Math.round(amount * 0.1)
+        application_fee_amount: Math.round(amount * 0.1),
+        statement_descriptor_suffix: ON_STATEMENTS
     })
 }
 
