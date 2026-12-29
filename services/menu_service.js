@@ -68,12 +68,15 @@ async function getMenu() {
 const getMenuItems = async () => (await getMenu()).items
 const getMenuCategories = async () => (await getMenu()).categories
 
-/** The price of a dish in pence, from the id the app gives it. */
-async function priceOf(itemId) {
+/** What's being ordered, from the id the app or the website gives it: see listForSale. */
+async function findItem(itemId) {
     const item = (await getMenu()).forSale.find(({ id }) => id === String(itemId))
     if (!item) throw new Error('Something in your basket isn\'t on the menu any more')
-    return item.price
+    return item
 }
+
+/** The price of a dish in pence, from the id the app gives it. */
+const priceOf = async itemId => (await findItem(itemId)).price
 
 /**
  * Adds a `section` and `short_name` to the items of an order, for printing, and puts them in the
@@ -93,5 +96,5 @@ async function sortIntoSections(items) {
 }
 
 module.exports = {
-    getMenuItems, getMenuCategories, priceOf, sortIntoSections
+    getMenuItems, getMenuCategories, findItem, priceOf, sortIntoSections
 }

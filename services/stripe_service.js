@@ -85,10 +85,25 @@ const DAY = 24 * 60 * 60
 // "apple_pay" -> "Apple Pay", "visa" -> "Visa"
 const inWords = name => name.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ')
 
+const isPaid = payment => ['succeeded', 'processing'].includes(payment.status)
+
+/** How it was paid: { method: 'Visa', last4: '4242', wallet: 'Apple Pay', amount: 21.5 } */
+function describePayment(payment) {
+    const paidWith = payment.latest_charge?.payment_method_details
+    const card = paidWith?.card ?? paidWith?.[paidWith.type]?.funding?.card // Revolut Pay has the card inside it
+    const wallet = paidWith?.type === 'card' ? card.wallet?.type : paidWith?.type
+
+    return {
+        ...(card?.brand && { method: inWords(card.brand), last4: card.last4 }),
+        ...(wallet && { wallet: inWords(wallet) }),
+        amount: payment.amount / 100
+    }
+}
+
 /**
  * The payment behind an order a customer has just placed: the latest one of theirs that isn't for
  * another order yet (see linkPayment). Resolves to undefined if there isn't one, which means they
- * haven't paid. { id, details: { method: 'Visa', last4: '4242', wallet: 'Apple Pay', amount: 21.5 } }
+ * haven't paid. { id, details } where `details` is from describePayment.
  */
 async function findPayment(stripe_id) {
     if (!stripe_id) return undefined // Stripe would search everyone's payments
@@ -99,26 +114,32 @@ async function findPayment(stripe_id) {
         limit: 20,
         expand: ['data.latest_charge']
     })
-    const payment = data.find(({ status, metadata }) => ['succeeded', 'processing'].includes(status) && !metadata.order_id)
-    if (!payment) return undefined
-
-    const paidWith = payment.latest_charge?.payment_method_details
-    const card = paidWith?.card ?? paidWith?.[paidWith.type]?.funding?.card // Revolut Pay has the card inside it
-    const wallet = paidWith?.type === 'card' ? card.wallet?.type : paidWith?.type
-
-    return {
-        id: payment.id,
-        details: {
-            ...(card?.brand && { method: inWords(card.brand), last4: card.last4 }),
-            ...(wallet && { wallet: inWords(wallet) }),
-            amount: payment.amount / 100
-        }
-    }
+    const payment = data.find(payment => isPaid(payment) && !payment.metadata.order_id)
+    return payment && { id: payment.id, details: describePayment(payment) }
 }
 
 /** Marks a payment as used, and says in Stripe's dashboard which order it's for. */
 function linkPayment(payment_id, order_id) {
     return stripe.paymentIntents.update(payment_id, { description: `Order #${order_id}`, metadata: { order_id: String(order_id) } })
+}
+
+/** Starts a guest's payment, of an `amount` in pence. They aren't a customer in Stripe, so no card is saved. */
+function startGuestPayment(amount) {
+    return stripe.paymentIntents.create({
+        amount,
+        currency: 'gbp',
+        transfer_data: {
+            destination: connectedAccountID,
+        },
+        application_fee_amount: Math.round(amount * 0.1)
+    })
+}
+
+const getPayment = id => stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] })
+
+/** Makes sure a payment can't go through any more. Fails if it just has. */
+async function cancelPayment(payment) {
+    if (payment.status !== 'canceled') await stripe.paymentIntents.cancel(payment.id)
 }
 
 /** Erases a customer from Stripe, along with their saved cards. It keeps its own record of past payments. */
@@ -135,5 +156,6 @@ function getKeys() {
 }
 
 module.exports = {
-    checkout, customerSignUp, findPayment, linkPayment, deleteStripeCustomer, getKeys
+    checkout, customerSignUp, findPayment, linkPayment, deleteStripeCustomer, getKeys,
+    startGuestPayment, getPayment, cancelPayment, isPaid, describePayment
 }

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const { requireUser, requireCustomer, requireStaff, paramMustBeCaller } = require('./middleware/auth.js');
+const { limit } = require('./middleware/limit.js');
 
 // -- controllers -------------------------------------------------------------------
 const orders_controller = require('./controllers/orders.js');
@@ -13,13 +14,15 @@ const stripe_controller = require('./controllers/stripe.js');
 const app_data_controller = require('./controllers/app_data.js');
 const notifications_controller = require('./controllers/notifications')
 const stop_offers_controller = require('./controllers/stop_offers')
+const guests_controller = require('./controllers/guests.js')
 
 // event controllers
 const staff_event_controller = require('./controllers/events/staff_event_controller.js');
 const customer_event_controller = require('./controllers/events/customer_event_controller.js');
 
 // Access levels (see middleware/auth.js):
-//   public    – menu, app data, Stripe publishable key (needed to browse as a guest), stopping offers
+//   public    – menu, app data, Stripe publishable key (needed to browse as a guest), stopping offers,
+//               and ordering as a guest, which is limited to a few times in ten minutes
 //   customer  – the signed-in customer's own data only; IDs come from the auth token
 //   staff     – restaurant staff (app_metadata.role = 'staff')
 
@@ -39,6 +42,13 @@ router.get('/orders/:id/customer', requireStaff, orders_controller.getOrderCusto
 
 router.get("/events/staff", requireStaff, staff_event_controller.receiveStaffConnection);
 router.get("/events/customer/:customerId", requireCustomer, paramMustBeCaller('customerId'), customer_event_controller.receiveCustomerConnection)
+
+// -- Guests Endpoint ---------------------------------------------------------------
+// For the website, where people order without an account.
+router.get('/guests/delivers-to/:postcode', guests_controller.deliversTo);
+router.post('/guests/orders', limit(5), guests_controller.addOrder); // paid for in cash
+router.post('/guests/payments', limit(10), guests_controller.startPayment); // by card: the order is placed once it's paid for
+router.post('/guests/payments/finish', limit(30), guests_controller.finishPayment);
 
 // -- Addresses Endpoint ------------------------------------------------------------
 router.get('/addresses/customer/:customer_id', requireCustomer, paramMustBeCaller('customer_id'), addresses_controller.getCustomerAddress);

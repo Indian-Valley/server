@@ -75,6 +75,18 @@ async function sendReceipt(order) {
     await sendEmails([{ to: data.user.email, ...receiptEmail(order, first_names, address) }])
 }
 
+/**
+ * The same for a guest, if they gave an email address. That could be anybody's, so nothing they typed
+ * goes in it apart from their postcode. Otherwise strangers could be written to in our name.
+ */
+async function sendGuestReceipt({ notes, ...order }, email, address) {
+    if (!email || !canEmail()) return
+    await sendEmails([{
+        to: email,
+        ...receiptEmail(order, null, address && { postcode: address.postcode }, 'You\'re getting this because this email address was given with an order at indianvalley.app.')
+    }])
+}
+
 // Customers who can still sign in. A deleted account has no user_id, while it waits for its last order.
 async function getActiveCustomerIds() {
     const ids = []
@@ -199,5 +211,5 @@ async function getNotifications(customer_id) {
 }
 
 module.exports = {
-    sendNotification, sendReceipt, broadcast, getAudience, getNotifications
+    sendNotification, sendReceipt, sendGuestReceipt, broadcast, getAudience, getNotifications
 }

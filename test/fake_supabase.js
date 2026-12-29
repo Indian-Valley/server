@@ -13,6 +13,13 @@ const POINTED_TO_BY = {
 }
 const inUse = (table, id) => (POINTED_TO_BY[table] ?? []).some(([other, col]) => db.tables[other]?.some(row => row[col] === id))
 
+/** What's in a column, or inside its JSON: "other->Payment->>id". */
+const valueAt = (row, col) => col.split(/->>?/).reduce((value, key) => value?.[key], row)
+
+// The database won't take a second order for the same payment.
+const PAYMENT = 'other->Payment->>id'
+const isPaidTwice = (table, row) => table === 'orders' && valueAt(row, PAYMENT) && db.tables.orders.some(other => valueAt(other, PAYMENT) === valueAt(row, PAYMENT))
+
 function from(table) {
     let action = 'select'
     let payload
@@ -26,7 +33,7 @@ function from(table) {
         update: values => { action = 'update'; payload = values; return q },
         upsert: row => { action = 'upsert'; payload = row; return q },
         delete: () => { action = 'delete'; return q },
-        eq: (col, v) => { filters.push(r => r[col] === v); return q },
+        eq: (col, v) => { filters.push(r => valueAt(r, col) === v); return q },
         neq: (col, v) => { filters.push(r => r[col] !== v); return q },
         in: (col, vs) => { filters.push(r => vs.includes(r[col])); return q },
         is: (col, v) => { filters.push(r => (r[col] ?? null) === v); return q },
@@ -42,7 +49,8 @@ function from(table) {
             const rows = db.tables[table]
             const match = r => filters.every(f => f(r))
             if (action === 'insert') {
-                const added = payload.map(row => ({ id: rows.length + 1, ...row }))
+                if (payload.some(row => isPaidTwice(table, row))) return { data: null, error: { code: '23505', message: 'duplicate key' } }
+                const added = payload.map((row, i) => ({ id: Math.max(0, ...rows.map(({ id }) => id ?? 0)) + 1 + i, ...row }))
                 rows.push(...added)
                 return { data: added, error: null }
             }

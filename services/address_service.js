@@ -177,5 +177,5 @@ async function removeCustomerAddress({ id, customer_id }) {
 }
 
 module.exports = {
-    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress, addressBelongsTo
+    getCustomerAddress, addCustomerAddress, updateAddress, removeCustomerAddress, getAddress, addressBelongsTo, postCodeValid
 }

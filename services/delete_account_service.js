@@ -1,10 +1,12 @@
 // What happens when a customer deletes their account. Everything that says who they are is erased.
 // Their orders stay, as the restaurant has to be able to show what it sold and when, but with nothing
-// left in them about the customer. The privacy policy promises exactly this, so change both together.
+// left in them about the customer. The same happens by itself to guests, who have no account to delete.
+// The privacy policy promises exactly this, so change both together.
 const supabase = require('../supabaseClient.js')
 const { deleteStripeCustomer } = require('./stripe_service')
 
 const DAY = 24 * 60 * 60 * 1000
+const GUESTS_KEPT = 30 * DAY // in case something was wrong with their order
 
 // What else is kept for each customer, besides their orders and addresses.
 const THEIR_TABLES = ['push_tokens', 'notification_preferences', 'notifications', 'points_transactions']
@@ -23,7 +25,7 @@ const isUnderWay = ({ status, created_at }) => status !== 'COMPLETED' && Date.no
 // How an order was paid for stays with it, but not which card it was.
 function withoutCard(other) {
     if (!other?.['Payment']) return other
-    const { last4, ...payment } = other['Payment']
+    const { id, last4, ...payment } = other['Payment']
     return { ...other, 'Payment': payment }
 }
 
@@ -48,8 +50,11 @@ async function closeAccount(user_id) {
     return customers.map(({ id }) => id)
 }
 
-/** Erases a customer whose account is closed. If it stops halfway, it can be run again to finish. */
-async function eraseCustomer(id) {
+/**
+ * Erases a customer whose account is closed, or a guest. If it stops halfway, it can be run again to
+ * finish. `name` is what their orders say instead of theirs, as it can't be empty.
+ */
+async function eraseCustomer(id, name = 'Deleted customer') {
     const orders = await run(supabase.from('orders').select('id, status, created_at, delivery_address, other').eq('customer_id', id))
     const underWay = orders.filter(isUnderWay)
     const finished = orders.filter(order => !underWay.includes(order))
@@ -63,7 +68,7 @@ async function eraseCustomer(id) {
         .from('orders')
         .update({
             customer_id: null,
-            customer_name: 'Deleted customer', // it can't be empty
+            customer_name: name,
             delivery_address: null,
             notes: null,
             other: withoutCard(order.other)
@@ -109,6 +114,16 @@ async function finishDeletedAccounts() {
     }
 }
 
+const eraseGuest = id => eraseCustomer(id, 'Guest')
+
+async function eraseOldGuests() {
+    const since = new Date(Date.now() - GUESTS_KEPT).toISOString()
+    const guests = await run(supabase.from('customers').select('id').eq('is_guest', true).lt('created_at', since))
+    for (const { id } of guests) {
+        await eraseGuest(id).catch(err => console.error(`Failed to erase guest ${id}`, err))
+    }
+}
+
 module.exports = {
-    deleteAccount, closeAccount, finishDeletedAccounts
+    deleteAccount, closeAccount, finishDeletedAccounts, eraseGuest, eraseOldGuests
 }

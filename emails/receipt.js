@@ -36,8 +36,10 @@ const table = rows => `<table role="presentation" width="100%" cellpadding="0" c
 ${rows.join('\n')}
 </table>`
 
+const SMALL_PRINT = 'You can turn off receipts in the app, in More &gt; Settings.'
+
 /** What customers are emailed as soon as they've ordered. `address` is null for collection. */
-function receiptEmail(order, firstName, address) {
+function receiptEmail(order, firstName, address, smallPrint = SMALL_PRINT) {
     const { id, items, other, total_price: total, is_delivery: isDelivery, payment_method: payment, notes } = order
 
     const costs = [
@@ -74,7 +76,7 @@ function receiptEmail(order, firstName, address) {
         html: layout({
             preview: `${isDelivery ? 'Delivery' : 'Collection'} ${dueTime(order)}, ${money(total)}`,
             body,
-            smallPrint: 'You can turn off receipts in the app, in More &gt; Settings.'
+            smallPrint
         })
     }
 }

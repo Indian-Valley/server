@@ -129,6 +129,18 @@ async function getOrderById(id) {
     return data[0]
 }
 
+/** The order that a payment was for, with who it's for and where it's going, or null if it hasn't been placed. */
+async function getOrderByPayment(payment_id) {
+    const { data, error } = await supabase.from('orders').select(WITH_CONTACT).eq('other->Payment->>id', payment_id).maybeSingle()
+
+    if (error) {
+        console.log(error)
+        throw new Error('Failed to look up the order')
+    }
+
+    return data
+}
+
 async function getOrdersFromDate(date) {
     const { data, error } = await supabase.from('orders')
                                           .select('*')
@@ -190,6 +202,28 @@ async function deleteOrder(id) {
     if (address) await supabase.from('addresses').delete().eq('id', address).is('customer_id', null)
 
     console.log(`Order ${id} deleted successfully`)
+}
+
+/** Saves an order that's ready to be made, with its items sorted for printing. */
+async function saveOrder(order) {
+    // Only for how it's printed, so it mustn't stop an order.
+    const items = await sortIntoSections(order.items).catch(err => {
+        console.error('Failed to sort an order into sections', err)
+        return order.items
+    })
+
+    const { data, error } = await supabase.from('orders')
+                                          .insert({ ...order, items, status: 'PENDING' })
+                                          .select()
+                                          .single()
+
+    if (error) {
+        console.log(error)
+        throw Object.assign(new Error('Failed to create order'), { code: error.code })
+    }
+
+    console.log(`Order ${data.id} created successfully`)
+    return data
 }
 
 // `customer_id` and `stripe_id` have to come from the caller's own record.
@@ -267,34 +301,19 @@ async function addOrder(orderData) {
     if (points_redeemed) other['Points Redeemed'] = points_redeemed
     if (payment) other['Payment'] = payment.details
 
-    // Only for how it's printed, so it mustn't stop an order.
-    const sorted = await sortIntoSections(items).catch(err => {
-        console.error('Failed to sort an order into sections', err)
-        return items
+    const data = await saveOrder({
+        customer_name,
+        customer_id,
+        items,
+        total_price,
+        is_delivery,
+        payment_method,
+        target_time,
+        is_asap,
+        delivery_address,
+        notes,
+        other
     })
-
-    const { data, error } = await supabase.from('orders')
-                                          .insert({
-                                              customer_name,
-                                              customer_id,
-                                              items: sorted,
-                                              total_price,
-                                              is_delivery,
-                                              status: 'PENDING',
-                                              payment_method,
-                                              target_time,
-                                              is_asap,
-                                              delivery_address,
-                                              notes,
-                                              other
-                                          })
-                                          .select()
-                                          .single()
-
-    if (error) {
-        console.log(error)
-        throw new Error('Failed to create order')
-    }
 
     if (points_redeemed && points_redeemed > 0) {
         await newPointsTransaction({
@@ -311,7 +330,6 @@ async function addOrder(orderData) {
         })
     }
 
-    console.log(`Order ${data.id} created successfully`)
     if (payment) linkPayment(payment.id, data.id).catch(err => console.error(`Failed to link a payment to order ${data.id}`, err))
     announceOrder(data.id)
     sendReceipt(data).catch(err => console.error(`Failed to send the receipt for order ${data.id}`, err))
@@ -354,5 +372,5 @@ async function getOrderCustomerDetails(order_id) {
 
 module.exports = {
     getAllOrders, getOrderById, getOrdersFromDate, updateOrderStatus, deleteOrder, addOrder, getTodayOrders, getOrderCustomerDetails,
-    getOrdersBetween, getOpenOrdersBefore, bulkCloseOrders
+    getOrdersBetween, getOpenOrdersBefore, bulkCloseOrders, saveOrder, announceOrder, getOrderByPayment
 }
